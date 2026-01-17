@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from luna_cache import LunaCache
 from state_manager import StateManager
+from summary_generator import build_summary_prompt
 
 router = APIRouter(prefix="/api")
 state_manager = StateManager()
@@ -31,6 +32,12 @@ class SettingsUpdate(BaseModel):
     llm_base_url: str | None = None
     llm_api_key: str | None = None
     llm_model: str | None = None
+
+
+class SummarySettingsUpdate(BaseModel):
+    prompt: str | None = None
+    include_previous_summary: bool | None = None
+    history_lines: int | None = None
 
 
 def _build_llm_url(base_url: str) -> str:
@@ -96,27 +103,25 @@ async def update_scene_summary(data: SceneSummaryUpdate) -> dict[str, Any]:
 
 @router.post("/scene-summary/generate")
 async def generate_scene_summary() -> dict[str, Any]:
+    """Auto-generate scene summary from recent history using LLM."""
     state = state_manager.load()
 
     if not state.settings.luna_cache_path:
         raise HTTPException(status_code=400, detail="Luna cache path not configured")
 
     cache = LunaCache(state.settings.luna_cache_path)
+
+    # Get history based on summary settings
     history = cache.read_after_rowid(
         start_rowid=state.session.history_start_rowid,
-        limit=30,
+        limit=state.summary_settings.history_lines
     )
 
     if not history:
         raise HTTPException(status_code=400, detail="No history available to summarize")
 
-    dialogue = "\n\n".join([f"{e.source}\n→ {e.trans}" for e in history])
-
-    prompt = (
-        "Based on this visual novel dialogue, write a brief summary of the current scene "
-        "(2-3 sentences in Russian). Focus on: where characters are, what's happening, emotional tone.\n\n"
-        f"Dialogue:\n{dialogue}\n\nScene summary:"
-    )
+    # Build prompt with all placeholders
+    prompt = build_summary_prompt(state, history)
 
     if not state.settings.llm_base_url:
         raise HTTPException(status_code=500, detail="LLM base URL not configured")
@@ -131,7 +136,7 @@ async def generate_scene_summary() -> dict[str, Any]:
             json={
                 "model": state.settings.llm_model,
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 200,
+                "max_tokens": 300,
             },
         )
 
@@ -180,3 +185,15 @@ async def update_settings(data: SettingsUpdate) -> dict[str, Any]:
 
     state_manager.save(state)
     return {"status": "ok", "settings": state.settings.model_dump()}
+
+
+@router.put("/summary-settings")
+async def update_summary_settings(data: SummarySettingsUpdate) -> dict[str, Any]:
+    """Update summary generation settings."""
+    state = state_manager.load()
+
+    for field, value in data.model_dump(exclude_none=True).items():
+        setattr(state.summary_settings, field, value)
+
+    state_manager.save(state)
+    return {"status": "ok", "summary_settings": state.summary_settings.model_dump()}
