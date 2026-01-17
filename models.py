@@ -11,6 +11,25 @@ class Settings(BaseModel):
     llm_model: str = "gpt-4o-mini"
 
 
+class SummarySettings(BaseModel):
+    """Settings for auto-generating scene summaries."""
+    prompt: str = Field(
+        default_factory=lambda: """Summarize the current scene in 2-3 sentences (in Russian).
+Focus on: location, what's happening, characters' emotional state.
+
+{{GAME_NOTES}}
+
+{{PREVIOUS_SUMMARY}}
+
+Recent dialogue:
+{{DIALOGUE}}
+
+Scene summary:"""
+    )
+    include_previous_summary: bool = True
+    history_lines: int = 30
+
+
 class Session(BaseModel):
     history_start_rowid: int = 0
     scene_summary: str = ""
@@ -27,6 +46,7 @@ Text: {{text}}"""
     game_notes: str = ""
     session: Session = Field(default_factory=Session)
     settings: Settings = Field(default_factory=Settings)
+    summary_settings: SummarySettings = Field(default_factory=SummarySettings)
 
 
 class SessionStats(BaseModel):

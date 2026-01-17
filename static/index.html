@@ -121,6 +121,9 @@
     <div class="card">
         <h2>Game Notes (persistent)</h2>
         <textarea id="game-notes" rows="8" placeholder="Character names, setting, plot background..."></textarea>
+        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+            ℹ️ Used in both translation context and summary generation
+        </div>
         <button class="btn-primary" onclick="saveNotes()">💾 Save</button>
         <div id="notes-status"></div>
     </div>
@@ -131,6 +134,48 @@
         <button class="btn-primary" onclick="saveSummary()">💾 Save</button>
         <button class="btn-secondary" onclick="generateSummary()">🤖 Auto-generate</button>
         <div id="summary-status"></div>
+    </div>
+
+    <div class="card">
+        <h2>Summary Generation Settings</h2>
+
+        <div style="margin-bottom: 12px;">
+            <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px;">
+                Summary prompt template
+            </label>
+            <textarea id="summary-prompt" rows="10" style="font-size: 12px;">Summarize the current scene in 2-3 sentences (in Russian).
+Focus on: location, what's happening, characters' emotional state.
+
+{{GAME_NOTES}}
+
+{{PREVIOUS_SUMMARY}}
+
+Recent dialogue:
+{{DIALOGUE}}
+
+Scene summary:</textarea>
+            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                Placeholders: <code>{{GAME_NOTES}}</code>, <code>{{PREVIOUS_SUMMARY}}</code>, <code>{{DIALOGUE}}</code>
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 20px; align-items: center; margin-bottom: 12px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="summary-include-previous" checked>
+                <span style="font-size: 13px;">Include previous summary for continuity</span>
+            </label>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+            <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px;">
+                Lines to analyze for summary
+            </label>
+            <input type="number" id="summary-history-lines" value="30"
+                   style="width: 100px;" min="5" max="100">
+        </div>
+
+        <button class="btn-primary" onclick="saveSummarySettings()">💾 Save Settings</button>
+        <div id="summary-settings-status"></div>
     </div>
 
     <div class="card">
@@ -186,6 +231,11 @@
             document.getElementById('setting-llm-url').value = data.state.settings.llm_base_url;
             document.getElementById('setting-api-key').value = data.state.settings.llm_api_key;
             document.getElementById('setting-model').value = data.state.settings.llm_model;
+
+            // Summary settings
+            document.getElementById('summary-prompt').value = data.state.summary_settings.prompt;
+            document.getElementById('summary-include-previous').checked = data.state.summary_settings.include_previous_summary;
+            document.getElementById('summary-history-lines').value = data.state.summary_settings.history_lines;
 
             // Stats
             if (data.stats && !data.stats.error) {
@@ -305,6 +355,19 @@
             });
             showStatus('settings-status', res.ok ? 'Saved!' : 'Error saving');
             if (res.ok) loadState();
+        }
+
+        async function saveSummarySettings() {
+            const res = await fetch(`${API}/summary-settings`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    prompt: document.getElementById('summary-prompt').value,
+                    include_previous_summary: document.getElementById('summary-include-previous').checked,
+                    history_lines: parseInt(document.getElementById('summary-history-lines').value) || 30
+                })
+            });
+            showStatus('summary-settings-status', res.ok ? 'Saved!' : 'Error saving');
         }
 
         // Initial load
